@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wave Interference — Ripple Tank</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#14171c;font-family:system-ui,-apple-system,sans-serif;color:#dfe6ef;user-select:none;-webkit-user-select:none}
+#c{display:block;touch-action:none;cursor:default}
+#c.grabbing{cursor:grabbing}
+#c.hover-src{cursor:grab}
+#toolbar{position:fixed;top:0;left:0;right:0;display:flex;gap:6px;align-items:center;padding:8px 10px;background:rgba(18,21,26,.94);border-bottom:1px solid #2a303a;flex-wrap:wrap;z-index:5}
+button{background:#232a34;color:#dfe6ef;border:1px solid #344052;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:13px}
+button:hover{background:#2c3542}
+button.active{background:#2f6fb3;border-color:#5a9ce0;color:#fff}
+input[type=range]{width:110px;accent-color:#2f6fb3;cursor:pointer}
+.rangeVal{font-size:12px;color:#8fa1b8;min-width:48px;text-align:right;font-variant-numeric:tabular-nums}
+label{font-size:13px;color:#9fb0c6;display:flex;align-items:center;gap:5px}
+#status{margin-left:auto;font-size:12px;color:#8fa1b8;max-width:44vw;text-align:right;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#ctxMenu{position:fixed;z-index:7;background:#1b2028;border:1px solid #3a4556;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.5);padding:8px 10px;min-width:250px}
+#ctxMenu[hidden]{display:none}
+#ctxTitle{font-size:13px;font-weight:600;color:#dfe6ef;padding:2px 2px 4px}
+#ctxMenu label{padding:3px 2px}
+#ctxMenu input[type=range]{flex:1;min-width:90px}
+#ctxHint{font-size:11px;color:#6d829e;padding:4px 2px 0}
+#wallGroup{display:flex;gap:4px;align-items:center}
+#wallGroup .wallLbl{font-size:12px;color:#6d829e;margin-right:2px}
+#warnOverlay{position:fixed;inset:0;z-index:50;background:rgba(10,12,15,.93);display:flex;align-items:center;justify-content:center;padding:20px}
+#warnOverlay[hidden]{display:none}
+#warnCard{max-width:480px;background:#1b2028;border:1px solid #3a4556;border-radius:12px;padding:24px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+#warnCard h1{font-size:18px;margin:0 0 10px;color:#e8a33d}
+#warnCard p{font-size:14px;line-height:1.5;color:#b8c6d8;margin:0 0 16px}
+#warnCard button{font-size:15px;padding:10px 18px;background:#2f6fb3;border-color:#5a9ce0;color:#fff}
+@media (max-width:900px){#toolbar{padding:6px 8px;gap:8px}button{padding:10px 14px;font-size:14px}#status{margin-left:0;order:10;flex-basis:100%;max-width:none;text-align:left}}
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <button id="demoBtn" title="Two in-phase sources — the classic interference pattern with nodal lines. D">Demo interference</button>
+  <button id="pauseBtn" title="Pause / resume (Space)">Pause</button>
+  <button id="clearBtn" title="Remove all sources (C — asks to confirm)">Clear</button>
+  <button id="resetBtn" title="Reset pan &amp; zoom (R)">Reset view</button>
+  <span id="wallGroup" role="group" aria-label="Wall reflections" title="Each button toggles its wall between reflecting (highlighted) and absorbing / open (dim)"><span class="wallLbl">Walls</span><button id="wallTop" class="active" aria-pressed="true" title="Top wall: reflecting — click to make it absorb (open)">▲</button><button id="wallLeft" class="active" aria-pressed="true" title="Left wall: reflecting — click to make it absorb (open)">◀</button><button id="wallRight" class="active" aria-pressed="true" title="Right wall: reflecting — click to make it absorb (open)">▶</button><button id="wallBottom" class="active" aria-pressed="true" title="Bottom wall: reflecting — click to make it absorb (open)">▼</button></span>
+  <label title="Number of point sources (0–4). Sources are added here — drag them to reposition">Sources <input id="nInput" type="range" min="0" max="4" step="1" value="2"><span class="rangeVal" id="nVal"></span></label>
+  <label title="Source frequency f (Hz) — the base drive frequency; per-source frequency multipliers (Freq ×) live in each source's menu (right-click / long-press). Sets the wavelength λ = c/f">Frequency f <input id="fInput" type="range" min="0.2" max="3" step="0.05" value="1"><span class="rangeVal" id="fVal"></span></label>
+  <label title="Wave speed c (m/s) — how fast ripples travel across the tank">Wave speed c <input id="cInput" type="range" min="0.5" max="6" step="0.1" value="2"><span class="rangeVal" id="cVal"></span></label>
+  <label title="Source amplitude — the drive strength of every source">Amplitude <input id="ampInput" type="range" min="0.1" max="2" step="0.05" value="1"><span class="rangeVal" id="ampVal"></span></label>
+  <label title="Viscous damping (1/s) — absorbs wave energy; with reflecting walls, 0 lets energy build up">Damping <input id="dampInput" type="range" min="0" max="2" step="0.05" value="0.2"><span class="rangeVal" id="dampVal"></span></label>
+  <label title="Simulation speed multiplier">Speed <input id="speedInput" type="range" min="0.1" max="3" step="0.1" value="1"><span class="rangeVal" id="speedVal"></span></label>
+  <label title="Grid resolution — cells per metre. Finer grids resolve shorter wavelengths (the time step shrinks with the cell size to stay stable); the field is resampled in place">Resolution <input id="resInput" type="range" min="0" max="5" step="1" value="3"><span class="rangeVal" id="resVal"></span></label>
+  <span id="status"></span>
+</div>
+<canvas id="c"></canvas>
+<div id="ctxMenu" hidden>
+  <div id="ctxTitle"></div>
+  <label title="Phase shift φ of this source's drive — shifts the interference fringes. 180° = opposite phase (destructive at symmetric points)">Phase φ <input id="ctxPhase" type="range" min="-180" max="180" step="1"><span class="rangeVal" id="ctxPhaseVal"></span></label>
+  <label id="ctxFreqRow" title="Frequency multiplier for this source — ×1 means it follows the toolbar Frequency slider; ×2 drives it at twice the frequency (beats against the other sources); ×0 mutes it">Freq ×<input id="ctxFMul" type="range" min="0" max="4" step="0.05" value="1"><span class="rangeVal" id="ctxFMulVal"></span></label>
+  <div id="ctxHint">Close: Esc or click outside</div>
+</div>
+<div id="warnOverlay" role="alertdialog" aria-modal="true" aria-labelledby="warnTitle" aria-describedby="warnBody">
+  <div id="warnCard">
+    <h1 id="warnTitle">⚠️ Photosensitivity warning</h1>
+    <p id="warnBody">This simulator shows rapidly changing, high-contrast moving wave patterns. For a very small number of people, flashing or rapidly changing visual patterns can trigger seizures (photosensitive epilepsy). If you are sensitive to flashing lights, or have ever had a seizure triggered by visual patterns, do not continue. You can pause at any time with Space.</p>
+    <button id="warnBtn" autofocus>I understand — start simulation</button>
+  </div>
+</div>
+<div id="supportBtns" style="position:fixed;right:12px;bottom:12px;z-index:6;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><a href="https://github.com/blaze157/tool-ideas/discussions/new/choose" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;background:#2f6fb3;color:#fff;font:600 13px system-ui,sans-serif;padding:8px 14px;border-radius:8px;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.35)">💡 Request a tool</a><a href="https://ko-fi.com/kylebooth" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;background:#29ABE0;color:#fff;font:600 13px system-ui,sans-serif;padding:8px 14px;border-radius:8px;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.35)">☕ Support on Ko-Fi</a></div>
+<script>
+"use strict";
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const statusEl=document.getElementById('status');
+
+// ---------- seizure-warning gate (user directive 2026-12-23: shown on every load, before the sim starts) ----------
+const warnOverlay=document.getElementById('warnOverlay'),warnBtn=document.getElementById('warnBtn');
+function startSim(){if(simStarted)return;simStarted=true;warnOverlay.hidden=true;setRunning(true);}
+warnBtn.addEventListener('click',startSim);
+
+// ---------- right-click / long-press menu: per-source phase shift + frequency override ----------
+// declared up here (before demo() runs) because setN/removeSrc/demo/Clear call closeCtxMenu()
+const ctxMenu=document.getElementById('ctxMenu');
+const ctxTitle=document.getElementById('ctxTitle');
+const ctxPhase=document.getElementById('ctxPhase'),ctxPhaseVal=document.getElementById('ctxPhaseVal');
+const ctxFMul=document.getElementById('ctxFMul'),ctxFMulVal=document.getElementById('ctxFMulVal');
+let ctxIdx=-1; // the menu's target source (-1 when closed) — the single invalidation point for the menu
+// Every structural change (setN/removeSrc/demo/Clear) calls closeCtxMenu(), so no menu can outlive
+// the sources it targets; the slider handlers' bounds check is defence-in-depth on top.
+function closeCtxMenu(){ctxMenu.hidden=true;ctxIdx=-1;}
+function syncMenuFreq(){
+  if(ctxIdx<0)return; // live gate: the toolbar frequency slider fires while the menu is closed
+  const m=srcs[ctxIdx].fMul;
+  ctxFMul.value=String(m);ctxFMulVal.textContent='×'+m.toFixed(2)+' · '+(freq*m).toFixed(2)+' Hz';
+}
+function openCtxMenu(i,cx,cy){
+  ctxIdx=i;
+  ctxTitle.textContent='Source '+(i+1)+' of '+srcs.length;
+  const deg=Math.round(srcs[i].phase/Math.PI*180);
+  ctxPhase.value=String(deg);ctxPhaseVal.textContent=deg+'° · '+(deg/360).toFixed(3)+' λ';
+  syncMenuFreq();
+  ctxMenu.hidden=false;
+  const r=ctxMenu.getBoundingClientRect();
+  ctxMenu.style.left=Math.max(8,Math.min(cx,W-r.width-8))+'px';
+  ctxMenu.style.top=Math.max(8,Math.min(cy,H-r.height-8))+'px';
+}
+ctxPhase.addEventListener('input',()=>{
+  if(ctxIdx<0||ctxIdx>=srcs.length)return;
+  const deg=+ctxPhase.value;
+  srcs[ctxIdx].phase=deg*Math.PI/180;
+  ctxPhaseVal.textContent=deg+'° · '+(deg/360).toFixed(3)+' λ';
+});
+ctxFMul.addEventListener('input',()=>{
+  if(ctxIdx<0||ctxIdx>=srcs.length)return; // bounds guard: defence-in-depth (closeCtxMenu is the primary invalidation point)
+  srcs[ctxIdx].fMul=+ctxFMul.value;
+  syncMenuFreq(); // single formatting point for the ×/Hz readout
+});
+// close on any pointer-down outside the menu, window blur, or resize (wheel + Escape close at their own listeners)
+window.addEventListener('pointerdown',e=>{if(!ctxMenu.hidden&&!ctxMenu.contains(e.target))closeCtxMenu();},true);
+window.addEventListener('blur',closeCtxMenu);
+
+// ---------- per-wall reflection toggles ----------
+const walls={top:true,left:true,right:true,bottom:true}; // true = reflecting (mirror ghosts); false = absorbing (open)
+const wallBtns={top:document.getElementById('wallTop'),left:document.getElementById('wallLeft'),right:document.getElementById('wallRight'),bottom:document.getElementById('wallBottom')};
+const WALL_NAMES={top:'Top',left:'Left',right:'Right',bottom:'Bottom'};
+function syncWallBtn(k){
+  const b=wallBtns[k];
+  b.classList.toggle('active',walls[k]);
+  b.setAttribute('aria-pressed',String(walls[k]));
+  b.title=WALL_NAMES[k]+' wall: '+(walls[k]?'reflecting — click to make it absorb (open)':'absorbing / open — click to make it reflect');
+}
+Object.keys(walls).forEach(k=>{wallBtns[k].addEventListener('click',()=>{walls[k]=!walls[k];syncWallBtn(k);});syncWallBtn(k);});
+
+// ---------- state ----------
+// World units are metres. The tank is a fixed rectangular domain; the view pans/zooms over it.
+const DW=12, DH=7.5;           // tank domain size (m)
+// Resolution slider steps (grid cell size, m). Every value divides DW and DH into whole cells
+// (120/160/200/240/400/480 × 75/100/125/150/250/300). Finer cells resolve shorter wavelengths;
+// the physics substep h shrinks with DX (see physics()) to hold the CFL margin r = c·h/DX ≲ 0.6
+// at the maximum wave speed c = 6.
+const RES_STEPS=[0.1,0.075,0.06,0.05,0.03,0.025];
+let resIdx=3;                  // index into RES_STEPS (default DX = 0.05 → 240×150 interior)
+let DX=RES_STEPS[resIdx];      // grid cell size (m) — the spatial step of the finite-difference scheme
+let NX=0,NY=0,GW=0,GH=0;       // interior cell counts + padded dimensions (set by buildGrid())
+const PX_PER_M=120;            // screen px per metre at viewScale = 1 (house convention)
+let freq=1,waveC=2,amp=1,damping=0.2,timeScale=1;
+let running=false;             // held false behind the photosensitivity warning until it is dismissed
+let simStarted=false;          // true once the seizure-warning overlay has been dismissed
+let W=0,H=0,DPR=1;
+let viewScale=1,viewOX=0,viewOY=0;
+let srcs=[];                   // {x,y,phase,fMul} per source; fMul 1 = follow the toolbar frequency
+let hoverSrc=-1;
+let dragState=null;            // {kind:'src',i} while dragging a source, or {kind:'pan',sx,sy,ox,oy} while panning
+let pendingTap=null;           // touch: {id,hit,x,y} until the first tap becomes a >8px drag (tap-vs-drag race, ui-critic 2026-12-23)
+let longPressTimer=null,longPressX=0,longPressY=0; // touch long-press (~550ms) opens the phase menu — parity with right-click
+const activePointers=new Map();
+let gesture=null;              // two-finger pan+pinch
+let lastTap={key:'',t:0};      // touch double-tap-to-remove
+let simTime=0;
+
+// finite-difference fields: current u and previous-step u_prev, padded by one ghost ring.
+// Each wall's ghost is either a mirror (reflecting, Neumann) or a first-order Sommerfeld
+// absorber (open boundary) — toggled per wall from the toolbar; see fieldStep().
+let u,uprev,unew;
+
+// colour lookup for the field: signed amplitude → RGB, rebuilt only when the scale anchor steps
+// (quantised ratchet, same pattern as the coupled-oscillators chart: no rendering "breathing")
+let scaleAnchor=0.5;
+const LUT=new Uint8Array(512*3);
+function buildLUT(){
+  for(let q=0;q<512;q++){
+    const v=q/511*2-1;                 // -1..1 signed amplitude
+    const e=Math.min(1,Math.abs(v));
+    const s=e*e*0.35+e*0.65;           // mild gamma for contrast
+    let r,g,b;
+    if(v>=0){r=20+212*s;g=23+140*s;b=28+45*s;}   // crests → warm amber
+    else{r=20+45*s;g=23+105*s;b=28+212*s;}        // troughs → cool blue
+    LUT[q*3]=r;LUT[q*3+1]=g;LUT[q*3+2]=b;
+  }
+}
+buildLUT();
+
+const fieldCanvas=document.createElement('canvas');
+const fieldCtx=fieldCanvas.getContext('2d');
+let fieldImg,fieldData;
+// (re)allocate the grid + fields for the current DX (fresh zeros — callers resample if needed)
+function buildGrid(){
+  NX=Math.round(DW/DX);NY=Math.round(DH/DX);GW=NX+2;GH=NY+2;
+  fieldCanvas.width=NX;fieldCanvas.height=NY;
+  fieldImg=fieldCtx.createImageData(NX,NY);
+  fieldData=fieldImg.data;
+  u=new Float32Array(GW*GH);uprev=new Float32Array(GW*GH);unew=new Float32Array(GW*GH);
+}
+// Bilinear resample of one field level from the old grid to the new one. Cell (i,j) of either grid
+// holds the sample at its centre ((i−0.5)·DX, (j−0.5)·DX); world coordinates are resolution-
+// independent, so a new cell centre maps to a bilinear position in the old cell lattice (clamped
+// to the interior ring — the wall condition is re-applied by fieldStep on the next step anyway).
+function resampleLevel(src,dst,sDX,dDX,sNX,sNY,sGW){
+  for(let j=1;j<=NY;j++){
+    const my=(j-0.5)*dDX/sDX+0.5; // old-grid row coordinate of the new row centre
+    const y0=Math.max(1,Math.min(sNY-1,Math.floor(my))),ty=Math.min(1,Math.max(0,my-y0));
+    const r0=y0*sGW,r1=(y0+1)*sGW,o=j*GW;
+    for(let i=1;i<=NX;i++){
+      const mx=(i-0.5)*dDX/sDX+0.5;
+      const x0=Math.max(1,Math.min(sNX-1,Math.floor(mx))),tx=Math.min(1,Math.max(0,mx-x0));
+      const a=src[r0+x0],b=src[r0+x0+1],c=src[r1+x0],d=src[r1+x0+1];
+      dst[o+i]=((a*(1-tx)+b*tx)*(1-ty))+((c*(1-tx)+d*tx)*ty);
+    }
+  }
+}
+// Resolution slider: swap the grid for a new cell size, resampling both field levels in place so
+// the wave survives the change (world coordinates are the invariant; sources keep their positions).
+function setRes(idx){
+  idx=Math.max(0,Math.min(RES_STEPS.length-1,idx|0));
+  if(idx===resIdx)return;
+  const oldU=u,oldUp=uprev,oDX=DX,oNX=NX,oNY=NY,oGW=GW;
+  resIdx=idx;DX=RES_STEPS[idx];
+  buildGrid();
+  resampleLevel(oldU,u,oDX,DX,oNX,oNY,oGW);
+  resampleLevel(oldUp,uprev,oDX,DX,oNX,oNY,oGW);
+  endDrag();syncGrab(); // a resolution swap orphans any in-flight source drag — cancel it rather than strand the pointer state
+  scaleAnchor=0.5;
+  syncRes();updateZoomStatus();
+}
+buildGrid();
+
+const HINT='Drag a source to move it · right-click a source — or long-press on touch — for its menu (phase φ · freq ×) · double-tap on touch removes one · the Sources slider adds sources (0–4) · wall buttons toggle reflecting/absorbing · Resolution sets grid fineness · drag empty space, middle-drag, or two-finger drag pans · scroll or pinch zooms · R resets the view · Space pauses · C clears · D loads the two-source demo';
+function updateZoomStatus(){statusEl.textContent=HINT+(viewScale!==1?'  ·  zoom '+Math.round(viewScale*100)+'%':'');}
+statusEl.title='λ = wavelength = c/f · T = period = 1/f · u = field displacement at the cursor';
+
+// ---------- controls ----------
+function bindSlider(id,valId,fmt,apply){
+  const inp=document.getElementById(id),out=document.getElementById(valId);
+  const sync=()=>{const v=+inp.value;out.textContent=fmt(v);apply(v);};
+  inp.addEventListener('input',sync);sync();
+}
+bindSlider('fInput','fVal',v=>v.toFixed(2)+' Hz',v=>{freq=v;syncMenuFreq();});
+bindSlider('cInput','cVal',v=>v.toFixed(1)+' m/s',v=>{waveC=v;});
+bindSlider('ampInput','ampVal',v=>v.toFixed(2),v=>{amp=v;});
+bindSlider('dampInput','dampVal',v=>v.toFixed(2),v=>{damping=v;});
+bindSlider('speedInput','speedVal',v=>'×'+v.toFixed(1),v=>{timeScale=v;});
+const resInput=document.getElementById('resInput'),resVal=document.getElementById('resVal');
+function syncRes(){resVal.textContent=Math.round(1/DX)+' cells/m';}
+resInput.addEventListener('input',()=>{setRes(+resInput.value);});
+syncRes();
+const nInput=document.getElementById('nInput'),nVal=document.getElementById('nVal');
+function syncN(){nVal.textContent=String(srcs.length);if(+nInput.value!==srcs.length)nInput.value=String(srcs.length);}
+nInput.addEventListener('input',()=>{setN(+nInput.value);});
+function setN(n){
+  n=Math.max(0,Math.min(4,n|0));
+  // new sources enter at the tank centre; existing ones never move under the user.
+  // Bounded candidate sweep — NOT an unbounded nudge loop: a while whose increment saturates
+  // at the clamp cap spins forever once sources cluster at an edge (correctness-critic 2026-12-23).
+  while(srcs.length<n){
+    let placed=false;
+    for(let cx=DW/2;cx<=DW-DX+1e-9&&!placed;cx+=0.8){
+      for(let cy=DH/2;cy<=DH-DX+1e-9&&!placed;cy+=0.8){
+        if(!srcs.some(s=>Math.hypot(s.x-cx,s.y-cy)<0.4)){srcs.push({x:cx,y:cy,phase:0,fMul:1});placed=true;}
+      }
+    }
+    if(!placed)srcs.push({x:DW-DX,y:DH-DX}); // unreachable for n<=4 in a 12×7.5 m tank; keeps placement finite no matter what
+  }
+  if(srcs.length>n)srcs.length=n;
+  if(dragState&&dragState.kind==='src'&&dragState.i>=srcs.length){dragState=null;syncGrab();}
+  scaleAnchor=0.5;hoverSrc=-1;lastTap={key:'',t:0};
+  closeCtxMenu();clearLongPress();
+  syncN();updateZoomStatus();
+}
+const pauseBtn=document.getElementById('pauseBtn');
+function setRunning(r){running=r;pauseBtn.textContent=r?'Pause':'Resume';pauseBtn.classList.toggle('active',!r);}
+pauseBtn.addEventListener('click',()=>setRunning(!running));
+const clearBtn=document.getElementById('clearBtn');
+let clearTimer=null;
+function disarmClear(){if(clearTimer){clearTimeout(clearTimer);clearTimer=null;}delete clearBtn.dataset.armed;clearBtn.textContent='Clear';clearBtn.classList.remove('active');}
+clearBtn.addEventListener('click',()=>{
+  if(clearBtn.dataset.armed){
+    srcs=[];u.fill(0);uprev.fill(0);unew.fill(0);dragState=null;pendingTap=null;lastTap={key:'',t:0};hoverSrc=-1;scaleAnchor=0.5;simTime=0;
+    closeCtxMenu();clearLongPress();
+    syncN();updateZoomStatus();disarmClear();return;
+  }
+  clearBtn.dataset.armed='1';clearBtn.textContent='Sure?';clearBtn.classList.add('active');
+  clearTimer=setTimeout(disarmClear,2500);
+});
+document.getElementById('resetBtn').addEventListener('click',resetView);
+document.getElementById('demoBtn').addEventListener('click',demo);
+
+// ---------- setup ----------
+function resize(){DPR=window.devicePixelRatio||1;W=window.innerWidth;H=window.innerHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);canvas.style.width=W+'px';canvas.style.height=H+'px';}
+window.addEventListener('resize',()=>{resize();closeCtxMenu();});resize();
+
+function demo(){
+  hoverSrc=-1;dragState=null;pendingTap=null;lastTap={key:'',t:0};
+  setN(2);
+  // symmetric pair straddling the centre, 1.25λ apart at the default c/f — classic fringe pattern
+  srcs[0]={x:DW/2-1.25,y:DH/2,phase:0,fMul:1};
+  srcs[1]={x:DW/2+1.25,y:DH/2,phase:0,fMul:1};
+  u.fill(0);uprev.fill(0);scaleAnchor=0.5;simTime=0;
+  syncN();resetView();
+}
+demo();
+
+// ---------- physics: 2-D wave equation, leapfrog in time ----------
+// u_tt = c²∇²u − γ·u_t  on a uniform grid; each wall toggles per-wall between reflecting
+// (Neumann mirror ghosts) and absorbing (first-order Sommerfeld open boundary) — see the ghost loops.
+// Stability needs r = c·h/dx ≤ 1/√2; h is resolution-dependent (see physics()) — r ≤ 0.6 at max c=6.
+// Damping uses the symmetric central form (1+x)u^{n+1} = 2u^n − (1−x)u^{n−1} + r2·lap,
+// x = γdt/2 — the u_prev coefficient is (1−x). (The earlier (1+x) form made the
+// characteristic-root product exactly 1: marginal, zero decay, and parametrically
+// unstable under jittered dt — root cause of the 2026-12-22 blow-up.)
+function fieldStep(dt){
+  const r2=(waveC*dt/DX)*(waveC*dt/DX);
+  const x=damping*dt/2,invd=1/(1+x);
+  const W2=GW;
+  for(let j=1;j<=NY;j++){
+    const row=j*W2;
+    for(let i=1;i<=NX;i++){
+      const k=row+i;
+      const lap=u[k-1]+u[k+1]+u[k-W2]+u[k+W2]-4*u[k];
+      unew[k]=(2*u[k]-(1-x)*uprev[k]+r2*lap)*invd;
+    }
+  }
+  // rotate buffers: (unew, u) become (u, u_prev)
+  const tmp=uprev;uprev=u;u=unew;unew=tmp;
+  // Wall ghosts, per wall: reflecting = mirror the interior edge (Neumann); absorbing = first-order
+  // Sommerfeld open boundary, ghost = edge − kAbs·(edge − uprev_edge), kAbs = DX/(c·dt) — the exact
+  // first-order outgoing condition ∂u/∂n + c⁻¹∂u/∂t = 0, time-centred via (u−uprev)/dt. Corner ghost
+  // cells are never read by an interior Laplacian, so the loops may overlap there harmlessly.
+  const kAbs=DX/(waveC*dt);
+  if(walls.top){for(let i=0;i<GW;i++)u[i]=u[GW+i];}
+  else{for(let i=0;i<GW;i++){const e=GW+i;u[i]=u[e]-kAbs*(u[e]-uprev[e]);}}
+  if(walls.bottom){for(let i=0;i<GW;i++)u[(GH-1)*GW+i]=u[(GH-2)*GW+i];}
+  else{for(let i=0;i<GW;i++){const e=(GH-2)*GW+i,g=(GH-1)*GW+i;u[g]=u[e]-kAbs*(u[e]-uprev[e]);}}
+  if(walls.left){for(let j=0;j<GH;j++)u[j*GW]=u[j*GW+1];}
+  else{for(let j=0;j<GH;j++){const g=j*GW,e=g+1;u[g]=u[e]-kAbs*(u[e]-uprev[e]);}}
+  if(walls.right){for(let j=0;j<GH;j++){const e=j*GW+NX,g=e+1;u[g]=u[e]-kAbs*(u[e]-uprev[e]);}}
+  // hard-drive the sources at the new time level (and keep u_prev consistent for the local velocity);
+  // each source has its own phase φ and frequency multiplier (menu); effective f = toolbar f × multiplier
+  for(const s of srcs){
+    const k=cellIndex(s.x,s.y);
+    const w=2*Math.PI*freq*s.fMul;
+    u[k]=amp*Math.sin(w*simTime+s.phase);
+    uprev[k]=amp*Math.sin(w*(simTime-dt)+s.phase);
+  }
+  simTime+=dt;
+}
+// Global accumulator: only exact-h substeps ever run; the remainder carries across frames.
+// Substep sizes MUST stay uniform — a jittered sequence of substep sizes (which is what
+// rAF timestamps produce) parametrically amplifies the marginally-stable leapfrog scheme
+// (verified 2026-12-23: real jitter sequence blows up in Node replica, uniform 1/60 bounded).
+let simAcc=0;
+function physics(dt){
+  // Substep h scales with the grid cell size to hold the CFL margin r = c·h/DX ≲ 0.6 at the max
+  // wave speed c = 6 (the 2-D leapfrog stability bound is r ≤ 1/√2; 0.6 keeps a margin). At the
+  // default DX = 0.05 this is exactly 1/240; finer grids get proportionally smaller h (more substeps
+  // per sim-second). Substep sizes stay uniform within one resolution — the 2026-12-22 blow-up was
+  // parametric amplification from jittered substep sizes, hence the fixed-h accumulator below.
+  const h=Math.min(1/240,0.1*DX);
+  simAcc+=dt;
+  let guard=0;
+  while(simAcc>=h&&guard<2000){
+    fieldStep(h);simAcc-=h;guard++;
+  }
+}
+
+// ---------- interaction ----------
+function toWorld(sx,sy){return {x:(sx-viewOX)/(PX_PER_M*viewScale),y:(sy-viewOY)/(PX_PER_M*viewScale)};}
+function hitRadius(pointerType){return pointerType==='touch'?30:18;} // single source of truth for every hit test (style-critic 2026-12-21 provenance)
+function nearestSrc(x,y,r){ // r in metres
+  let best=-1,bd=r*r;
+  srcs.forEach((s,i)=>{const d=(s.x-x)*(s.x-x)+(s.y-y)*(s.y-y);if(d<bd){bd=d;best=i;}});
+  return best;
+}
+function clampSrc(s){s.x=Math.max(DX,Math.min(DW-DX,s.x));s.y=Math.max(DX,Math.min(DH-DX,s.y));}
+// flat index of the cell holding world coord (x,y), clamped into the interior ring (+1 ghost offset)
+function cellIndex(x,y){const i=Math.min(NX,Math.max(1,Math.floor(x/DX)+1)),j=Math.min(NY,Math.max(1,Math.floor(y/DX)+1));return j*GW+i;}
+function removeSrc(i){
+  srcs.splice(i,1);
+  scaleAnchor=0.5;hoverSrc=-1;dragState=null;lastTap={key:'',t:0};
+  closeCtxMenu();clearLongPress();
+  syncN();updateZoomStatus();
+}
+
+canvas.addEventListener('pointerdown',e=>{
+  if(e.button===2)return; // right button handled by contextmenu
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(activePointers.size===2){ // two-finger gesture: pan + pinch (cancels any single-pointer drag)
+    endDrag();clearLongPress();
+    const pts=[...activePointers.values()];
+    gesture={d0:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),cx:(pts[0].x+pts[1].x)/2,cy:(pts[0].y+pts[1].y)/2,ox0:viewOX,oy0:viewOY,s0:viewScale};
+    syncGrab();
+    return;
+  }
+  const w=toWorld(e.clientX,e.clientY);
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+  if(e.button===1){ // middle button: pan the view
+    e.preventDefault();
+    dragState={kind:'pan',sx:e.clientX,sy:e.clientY,ox:viewOX,oy:viewOY};
+    syncGrab();
+    return;
+  }
+  const hit=nearestSrc(w.x,w.y,hitRadius(e.pointerType)/(PX_PER_M*viewScale));
+  if(hit>=0){
+    if(e.pointerType==='touch'){ // double-tap a source to remove it (the touch removal gesture)
+      const key='s:'+srcs.length+':'+hit;
+      const now=performance.now();
+      if(lastTap.key===key&&now-lastTap.t<400){
+        removeSrc(hit);
+        lastTap={key:'',t:0};pendingTap=null;activePointers.delete(e.pointerId);return;
+      }
+      lastTap={key:key,t:now};
+      // touch: don't arm the drag on tap-down — a stationary double-tap must never become a drag
+      // (tap-vs-drag race, ui-critic 2026-12-23); the drag arms once the finger moves >8px
+      pendingTap={id:e.pointerId,hit:hit,x:e.clientX,y:e.clientY};
+      // long-press (~550ms, cancels on move) opens the phase/freq menu — touch parity with right-click
+      clearLongPress();longPressX=e.clientX;longPressY=e.clientY;
+      longPressTimer=setTimeout(()=>{longPressTimer=null;if(hit<srcs.length){pendingTap=null;openCtxMenu(hit,e.clientX,e.clientY);}},550);
+    }else{
+      dragState={kind:'src',i:hit};
+      syncGrab();
+    }
+  }else{
+    // drag empty space to pan (no click-to-add: sources are managed by the slider, per the
+    // 2026-12-21 user directive on the coupled-oscillators build)
+    dragState={kind:'pan',sx:e.clientX,sy:e.clientY,ox:viewOX,oy:viewOY};
+    syncGrab();
+  }
+});
+canvas.addEventListener('pointermove',e=>{
+  if(activePointers.has(e.pointerId))activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pendingTap&&pendingTap.id===e.pointerId&&!dragState){
+    if(Math.hypot(e.clientX-pendingTap.x,e.clientY-pendingTap.y)>8){dragState={kind:'src',i:pendingTap.hit};pendingTap=null;clearLongPress();syncGrab();}
+  }
+  if(gesture&&activePointers.size>=2){
+    const pts=[...activePointers.values()];
+    const d=Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y));
+    const cx=(pts[0].x+pts[1].x)/2,cy=(pts[0].y+pts[1].y)/2;
+    const ns=Math.max(0.25,Math.min(6,gesture.s0*d/gesture.d0));
+    viewScale=ns;
+    viewOX=cx-(gesture.cx-gesture.ox0)*ns/gesture.s0;
+    viewOY=cy-(gesture.cy-gesture.oy0)*ns/gesture.s0;
+    updateZoomStatus();
+    return;
+  }
+  const w=toWorld(e.clientX,e.clientY);
+  if(dragState){
+    if(dragState.kind==='pan'){
+      viewOX=dragState.ox+(e.clientX-dragState.sx);
+      viewOY=dragState.oy+(e.clientY-dragState.sy);
+      return;
+    }
+    const i=dragState.i;
+    if(i>=srcs.length){dragState=null;syncGrab();return;}
+    srcs[i].x=w.x;srcs[i].y=w.y;clampSrc(srcs[i]);
+    return;
+  }
+  const hit=nearestSrc(w.x,w.y,hitRadius(e.pointerType)/(PX_PER_M*viewScale));
+  hoverSrc=hit;
+  canvas.classList.toggle('hover-src',hit>=0);
+  if(hit>=0){
+    const fEff=freq*srcs[hit].fMul;
+    const lam=waveC/fEff;
+    statusEl.textContent='Source '+(hit+1)+'/'+srcs.length+' at ('+srcs[hit].x.toFixed(2)+', '+srcs[hit].y.toFixed(2)+') m · f '+fEff.toFixed(2)+' Hz · λ '+lam.toFixed(2)+' m · T '+(1/fEff).toFixed(2)+' s  •  '+HINT;
+  }else{
+    const val=u[cellIndex(w.x,w.y)];
+    statusEl.textContent='u '+(val>=0?'+':'')+val.toFixed(2)+(w.x>=0&&w.x<=DW&&w.y>=0&&w.y<=DH?'':' (outside tank)')+'  •  '+HINT;
+  }
+});
+function syncGrab(){canvas.classList.toggle('grabbing',!!dragState||!!gesture);}
+function endDrag(){dragState=null;}
+function clearLongPress(){if(longPressTimer){clearTimeout(longPressTimer);longPressTimer=null;}}
+function releasePointer(e){activePointers.delete(e.pointerId);if(activePointers.size<2)gesture=null;if(pendingTap&&pendingTap.id===e.pointerId)pendingTap=null;clearLongPress();endDrag();syncGrab();}
+canvas.addEventListener('pointerup',releasePointer);
+canvas.addEventListener('pointercancel',e=>{activePointers.delete(e.pointerId);if(activePointers.size<2)gesture=null;if(pendingTap&&pendingTap.id===e.pointerId)pendingTap=null;clearLongPress();endDrag();syncGrab();});
+// capture loss without cancel/up (rare) must not leave stale drag state (correctness-critic lesson, 2026-12-21)
+canvas.addEventListener('lostpointercapture',e=>{activePointers.delete(e.pointerId);if(activePointers.size<2)gesture=null;if(pendingTap&&pendingTap.id===e.pointerId)pendingTap=null;clearLongPress();endDrag();syncGrab();});
+window.addEventListener('blur',()=>{activePointers.clear();gesture=null;pendingTap=null;clearLongPress();endDrag();syncGrab();});
+
+canvas.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault();}); // stop middle-click autoscroll
+canvas.addEventListener('contextmenu',e=>{
+  e.preventDefault();
+  const w=toWorld(e.clientX,e.clientY);
+  // contextmenu is MouseEvent-based in most browsers (pointerType undefined → mouse radius)
+  const hit=nearestSrc(w.x,w.y,hitRadius(e.pointerType)/(PX_PER_M*viewScale));
+  if(hit<0){closeCtxMenu();return;}
+  openCtxMenu(hit,e.clientX,e.clientY);
+});
+
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  closeCtxMenu();
+  let dy=e.deltaY;if(e.deltaMode===1)dy*=16;
+  const ns=Math.max(0.25,Math.min(6,viewScale*Math.exp(-dy*0.0015)));
+  const kk=ns/viewScale;
+  viewOX=e.clientX-(e.clientX-viewOX)*kk;
+  viewOY=e.clientY-(e.clientY-viewOY)*kk;
+  viewScale=ns;
+  updateZoomStatus();
+},{passive:false});
+
+function resetView(){
+  // fit the whole tank into the area below the toolbar, centred
+  const th=document.getElementById('toolbar').offsetHeight||44;
+  const S=Math.min((W-16)/(DW*PX_PER_M),(H-th-16)/(DH*PX_PER_M));
+  viewScale=Math.max(0.25,Math.min(6,S));
+  viewOX=(W-DW*PX_PER_M*viewScale)/2;
+  viewOY=th+(H-th-DH*PX_PER_M*viewScale)/2;
+  updateZoomStatus();
+}
+window.addEventListener('keydown',e=>{
+  if(!simStarted)return; // the seizure-warning gate owns the keyboard until it is dismissed
+  if(e.key==='Escape'){closeCtxMenu();return;}
+  if(e.target&&(e.target.tagName==='TEXTAREA'||(e.target.tagName==='INPUT'&&e.target.type!=='range')))return; // range sliders keep arrow-key tuning but don't swallow shortcuts
+  if(e.key===' '){e.preventDefault();setRunning(!running);}
+  else if(e.key==='r'||e.key==='R'){resetView();}
+  else if(e.key==='d'||e.key==='D'){demo();}
+  else if(e.key==='c'||e.key==='C'){clearBtn.click();}
+});
+
+// ---------- drawing ----------
+function drawWallSeg(x0,y0,x1,y1,reflecting){
+  ctx.strokeStyle=reflecting?'#2a303a':'rgba(143,161,184,.55)';
+  ctx.setLineDash(reflecting?[]:[6,5]);
+  ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+}
+let lastT=performance.now();
+function frame(now){
+  const dtReal=Math.min(0.05,(now-lastT)/1000);
+  lastT=now;
+  if(running)physics(dtReal*timeScale);
+
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='#14171c';ctx.fillRect(0,0,W,H);
+
+  // quantised ratchet: the colour scale only steps in 0.25-unit increments and never shrinks
+  // within a scene, so the picture does not "breathe" under auto-rescaling; scene changes reset it
+  let obs=0;
+  for(let k=0;k<u.length;k++){const a=Math.abs(u[k]);if(a>obs)obs=a;}
+  const newAnchor=Math.max(0.5,Math.ceil(obs/0.25)*0.25);
+  if(newAnchor!==scaleAnchor){scaleAnchor=newAnchor;buildLUT();}
+
+  // field: signed amplitude → colour, scaled up from the grid to the view rect
+  const S=PX_PER_M*viewScale;
+  const dx0=viewOX,dy0=viewOY,dw=DW*S,dh=DH*S;
+  for(let j=0;j<NY;j++){
+    let src=(j+1)*GW+1;
+    let o=j*NX*4;
+    for(let i=0;i<NX;i++,o+=4,src++){
+      const v=u[src]/scaleAnchor;
+      let q=(v+1)*255.5; q=q<0?0:q>511?511:q|0;
+      fieldData[o]=LUT[q*3];fieldData[o+1]=LUT[q*3+1];fieldData[o+2]=LUT[q*3+2];fieldData[o+3]=255;
+    }
+  }
+  fieldCtx.putImageData(fieldImg,0,0);
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(fieldCanvas,dx0,dy0,dw,dh);
+
+  // tank walls: solid = reflecting, dashed = absorbing/open (per-wall toolbar toggles)
+  ctx.lineWidth=1.5;
+  drawWallSeg(dx0+0.5,dy0+0.5,dx0+dw-0.5,dy0+0.5,walls.top);
+  drawWallSeg(dx0+0.5,dy0+dh-0.5,dx0+dw-0.5,dy0+dh-0.5,walls.bottom);
+  drawWallSeg(dx0+0.5,dy0+0.5,dx0+0.5,dy0+dh-0.5,walls.left);
+  drawWallSeg(dx0+dw-0.5,dy0+0.5,dx0+dw-0.5,dy0+dh-0.5,walls.right);
+  ctx.setLineDash([]);
+
+  // source markers (screen-space, constant size)
+  for(let i=0;i<srcs.length;i++){
+    const s=srcs[i];
+    const px=viewOX+s.x*S,py=viewOY+s.y*S;
+    const hot=(i===hoverSrc)||(dragState&&dragState.kind==='src'&&dragState.i===i);
+    ctx.fillStyle=hot?'#ffffff':'#e8a33d';
+    ctx.beginPath();ctx.arc(px,py,hot?8:6,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=hot?'#e8a33d':'rgba(20,23,28,.7)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(px,py,(hot?8:6)+3,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle=hot?'#e8a33d':'#6d829e';
+    ctx.font='11px system-ui,sans-serif';ctx.textAlign='center';
+    ctx.fillText('S'+(i+1),px,py-14);
+  }
+
+  // screen-space overlays
+  if(!running){
+    const th=document.getElementById('toolbar').offsetHeight||44;
+    ctx.fillStyle='rgba(232,163,61,.95)';ctx.font='600 13px system-ui,sans-serif';ctx.textAlign='center';
+    ctx.fillText('PAUSED — press Space or Resume to continue',W/2,th+22);
+  }
+  if(!srcs.length){
+    const th=document.getElementById('toolbar').offsetHeight||44;
+    ctx.fillStyle='#6d829e';ctx.font='14px system-ui,sans-serif';ctx.textAlign='center';
+    ctx.fillText('No sources — use the Sources slider in the toolbar to add some, or press D for the interference demo',W/2,th+(H-th)/2);
+  }
+
+  requestAnimationFrame(frame);
+}
+setRunning(false); // physics stays frozen behind the seizure-warning overlay until it is dismissed
+warnBtn.focus();
+resetView();
+requestAnimationFrame(frame);
+
+// test hook (harmless in production)
+window.__sim={get n(){return srcs.length;},get srcs(){return srcs;},get u(){return u;},get running(){return running;},get started(){return simStarted;},get viewScale(){return viewScale;},get viewOX(){return viewOX;},get viewOY(){return viewOY;},get dragState(){return dragState;},get hoverSrc(){return hoverSrc;},get simTime(){return simTime;},get freq(){return freq;},get waveC(){return waveC;},get amp(){return amp;},get damping(){return damping;},get walls(){return walls;},get resIdx(){return resIdx;},get NX(){return NX;},get NY(){return NY;},get DX(){return DX;},get DW(){return DW;},get DH(){return DH;},get GW(){return GW;},get GH(){return GH;},get PX_PER_M(){return PX_PER_M;},clearField:()=>{u.fill(0);uprev.fill(0);},fieldAt:(x,y)=>u[cellIndex(x,y)]};
+</script>
+</body>
+</html>
